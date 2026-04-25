@@ -1,0 +1,570 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Adventure Bucket List | Your Life, Your Adventures</title>
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;600;700&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- React & Babel -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Canvas Confetti -->
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        outfit: ['Outfit', 'sans-serif'],
+                    },
+                    colors: {
+                        dark: {
+                            DEFAULT: '#0f172a',
+                            surface: '#1e293b',
+                            card: '#1e293b',
+                            border: '#334155'
+                        },
+                        primary: '#14b8a6', // Teal
+                        secondary: '#f59e0b', // Amber
+                    },
+                    animation: {
+                        'fade-in': 'fadeIn 0.5s ease-out forwards',
+                        'slide-up': 'slideUp 0.6s ease-out forwards',
+                        'float': 'float 3s ease-in-out infinite',
+                    },
+                    keyframes: {
+                        fadeIn: {
+                            '0%': { opacity: '0' },
+                            '100%': { opacity: '1' },
+                        },
+                        slideUp: {
+                            '0%': { transform: 'translateY(20px)', opacity: '0' },
+                            '100%': { transform: 'translateY(0)', opacity: '1' },
+                        },
+                        float: {
+                            '0%, 100%': { transform: 'translateY(0)' },
+                            '50%': { transform: 'translateY(-10px)' },
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style type="text/css">
+        body {
+            background-color: #0f172a;
+            color: #f1f5f9;
+            overflow-x: hidden;
+        }
+        .glass {
+            background: rgba(30, 41, 59, 0.7);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .custom-scrollbar::-webkit-scrollbar {
+            width: 6px;
+        }
+        .custom-scrollbar::-webkit-scrollbar-track {
+            background: #0f172a;
+        }
+        .custom-scrollbar::-webkit-scrollbar-thumb {
+            background: #14b8a6;
+            border-radius: 10px;
+        }
+        .hero-gradient {
+            background: radial-gradient(circle at top right, rgba(20, 184, 166, 0.15), transparent),
+                        radial-gradient(circle at bottom left, rgba(245, 158, 11, 0.1), transparent);
+        }
+    </style>
+</head>
+<body class="custom-scrollbar">
+    <div id="root"></div>
+
+    <!-- Data Import -->
+    <script src="data.js"></script>
+
+    <script type="text/babel">
+        const { useState, useEffect, useMemo } = React;
+
+        // --- Components ---
+
+        const Icon = ({ name, size = 20, className = "" }) => {
+            useEffect(() => {
+                lucide.createIcons();
+            }, [name]);
+            return <i data-lucide={name} className={`${className}`} style={{ width: size, height: size }}></i>;
+        };
+
+        const Navbar = ({ currentPage, setPage, savedCount }) => (
+            <nav className="fixed top-0 left-0 right-0 z-50 glass border-b border-white/10 px-6 py-4 flex items-center justify-between">
+                <div className="flex items-center gap-2 cursor-pointer" onClick={() => setPage('home')}>
+                    <div className="bg-primary p-2 rounded-lg">
+                        <Icon name="globe" size={24} className="text-white" />
+                    </div>
+                    <span className="text-xl font-bold font-outfit tracking-tight">Adventure<span className="text-primary">List</span></span>
+                </div>
+                
+                <div className="hidden md:flex items-center gap-8 font-medium">
+                    <button onClick={() => setPage('home')} className={`${currentPage === 'home' ? 'text-primary' : 'hover:text-primary'} transition-colors`}>Home</button>
+                    <button onClick={() => setPage('explore')} className={`${currentPage === 'explore' ? 'text-primary' : 'hover:text-primary'} transition-colors`}>Explore</button>
+                    <button onClick={() => setPage('bucketlist')} className="relative group">
+                        <span className={`${currentPage === 'bucketlist' ? 'text-primary' : 'hover:text-primary'} transition-colors`}>My List</span>
+                        {savedCount > 0 && (
+                            <span className="absolute -top-2 -right-3 bg-secondary text-dark font-bold text-[10px] w-5 h-5 rounded-full flex items-center justify-center animate-bounce">
+                                {savedCount}
+                            </span>
+                        )}
+                    </button>
+                </div>
+
+                <div className="md:hidden">
+                    <Icon name="menu" />
+                </div>
+            </nav>
+        );
+
+        const AdventureCard = ({ adventure, onSave, onComplete, isSaved, isCompleted, onClick }) => {
+            const categoryColors = {
+                'Extreme': 'bg-red-500/20 text-red-400 border-red-500/30',
+                'Nature': 'bg-green-500/20 text-green-400 border-green-500/30',
+                'Cultural': 'bg-purple-500/20 text-purple-400 border-purple-500/30',
+                'Budget': 'bg-blue-500/20 text-blue-400 border-blue-500/30',
+                'Luxury': 'bg-amber-500/20 text-amber-400 border-amber-500/30',
+            };
+
+            const difficultyColors = {
+                'Easy': 'text-green-400',
+                'Moderate': 'text-yellow-400',
+                'Hard': 'text-orange-400',
+                'Expert': 'text-red-400',
+            };
+
+            return (
+                <div className="group bg-dark-card rounded-2xl border border-white/5 overflow-hidden hover:border-primary/50 transition-all duration-300 hover:shadow-[0_0_30px_-10px_rgba(20,184,166,0.3)] flex flex-col h-full animate-slide-up">
+                    <div className="relative h-48 overflow-hidden cursor-pointer" onClick={() => onClick(adventure.id)}>
+                        <img src={adventure.image} alt={adventure.title} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
+                        <div className="absolute top-4 left-4">
+                            <span className={`px-3 py-1 rounded-full text-xs font-semibold border ${categoryColors[adventure.category]}`}>
+                                {adventure.category}
+                            </span>
+                        </div>
+                    </div>
+                    
+                    <div className="p-5 flex flex-col flex-grow">
+                        <div className="flex items-center gap-1 text-slate-400 text-xs mb-2">
+                            <Icon name="map-pin" size={12} />
+                            <span>{adventure.location}</span>
+                        </div>
+                        <h3 className="text-lg font-bold mb-2 group-hover:text-primary transition-colors cursor-pointer" onClick={() => onClick(adventure.id)}>
+                            {adventure.title}
+                        </h3>
+                        <p className="text-slate-400 text-sm line-clamp-2 mb-4 flex-grow">
+                            {adventure.description}
+                        </p>
+                        
+                        <div className="flex items-center justify-between text-xs font-medium mb-4">
+                            <div className="flex items-center gap-3">
+                                <span className={`flex items-center gap-1 ${difficultyColors[adventure.difficulty]}`}>
+                                    <Icon name="zap" size={12} /> {adventure.difficulty}
+                                </span>
+                                <span className="text-slate-300">${adventure.cost}</span>
+                            </div>
+                        </div>
+
+                        <div className="flex gap-2 mt-auto">
+                            <button 
+                                onClick={(e) => { e.stopPropagation(); onSave(adventure.id); }}
+                                className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl border transition-all ${isSaved ? 'bg-primary text-white border-primary' : 'border-white/10 hover:border-primary/50 hover:bg-primary/5'}`}
+                            >
+                                <Icon name="heart" size={16} className={isSaved ? "fill-white" : ""} />
+                                <span>{isSaved ? 'Saved' : 'Save'}</span>
+                            </button>
+                            <button 
+                                onClick={(e) => { e.stopPropagation(); onComplete(adventure.id); }}
+                                className={`flex-1 flex items-center justify-center gap-2 py-2 rounded-xl border transition-all ${isCompleted ? 'bg-green-500 text-white border-green-500' : 'border-white/10 hover:border-green-500/50 hover:bg-green-500/5'}`}
+                            >
+                                <Icon name="check-circle" size={16} />
+                                <span>{isCompleted ? 'Done' : 'Complete'}</span>
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const Home = ({ onStart }) => (
+            <div className="relative min-h-screen flex flex-col items-center justify-center pt-20 px-6 hero-gradient overflow-hidden">
+                <div className="absolute top-1/4 left-1/4 w-96 h-96 bg-primary/20 rounded-full blur-[100px] animate-pulse"></div>
+                <div className="absolute bottom-1/4 right-1/4 w-96 h-96 bg-secondary/10 rounded-full blur-[100px] animate-pulse" style={{animationDelay: '1s'}}></div>
+                
+                <div className="relative z-10 text-center max-w-4xl animate-fade-in">
+                    <div className="inline-flex items-center gap-2 bg-white/5 border border-white/10 px-4 py-2 rounded-full mb-8 animate-float">
+                        <span className="text-secondary">🌍</span>
+                        <span className="text-sm font-medium text-slate-300">500+ Extraordinary Experiences Awaiting</span>
+                    </div>
+                    <h1 className="text-6xl md:text-8xl font-black font-outfit mb-6 tracking-tight leading-tight">
+                        Your Life.<br />
+                        <span className="text-transparent bg-clip-text bg-gradient-to-r from-primary to-secondary">Your Adventures.</span>
+                    </h1>
+                    <p className="text-xl text-slate-400 mb-10 max-w-2xl mx-auto leading-relaxed">
+                        The ultimate curator for your bucket list. Discover extreme thrills, cultural gems, and hidden nature spots. Start building your legacy today.
+                    </p>
+                    <div className="flex flex-col sm:flex-row gap-4 justify-center">
+                        <button 
+                            onClick={onStart}
+                            className="px-8 py-4 bg-primary hover:bg-primary/90 text-white font-bold rounded-2xl transition-all hover:scale-105 hover:shadow-[0_0_30px_-5px_rgba(20,184,166,0.5)] flex items-center justify-center gap-2"
+                        >
+                            Explore Adventures <Icon name="arrow-right" size={20} />
+                        </button>
+                        <button className="px-8 py-4 glass text-white font-bold rounded-2xl hover:bg-white/10 transition-all">
+                            How it Works
+                        </button>
+                    </div>
+                </div>
+
+                <div className="mt-20 grid grid-cols-2 md:grid-cols-4 gap-8 opacity-50 grayscale hover:grayscale-0 transition-all duration-700">
+                    <div className="text-center"><span className="text-3xl font-bold block">150+</span> <span className="text-xs uppercase tracking-widest text-slate-500">Countries</span></div>
+                    <div className="text-center"><span className="text-3xl font-bold block">20k</span> <span className="text-xs uppercase tracking-widest text-slate-500">Users</span></div>
+                    <div className="text-center"><span className="text-3xl font-bold block">5★</span> <span className="text-xs uppercase tracking-widest text-slate-500">Rated App</span></div>
+                    <div className="text-center"><span className="text-3xl font-bold block">FREE</span> <span className="text-xs uppercase tracking-widest text-slate-500">To Begin</span></div>
+                </div>
+            </div>
+        );
+
+        const DetailView = ({ adventure, onBack, onSave, onComplete, isSaved, isCompleted }) => {
+            if (!adventure) return null;
+
+            return (
+                <div className="pt-24 pb-20 px-6 max-w-6xl mx-auto animate-fade-in">
+                    <button onClick={onBack} className="flex items-center gap-2 text-slate-400 hover:text-primary mb-8 transition-colors">
+                        <Icon name="arrow-left" size={20} /> Back to Explore
+                    </button>
+
+                    <div className="grid md:grid-cols-2 gap-12">
+                        <div className="relative group">
+                            <div className="aspect-[4/5] rounded-3xl overflow-hidden border border-white/10">
+                                <img src={adventure.image} alt={adventure.title} className="w-full h-full object-cover" />
+                            </div>
+                            <div className="absolute top-6 right-6">
+                                <button 
+                                    onClick={() => onSave(adventure.id)}
+                                    className={`p-4 rounded-2xl glass transition-all ${isSaved ? 'text-primary border-primary' : 'text-white'}`}
+                                >
+                                    <Icon name="heart" size={24} className={isSaved ? "fill-primary" : ""} />
+                                </button>
+                            </div>
+                        </div>
+
+                        <div>
+                            <div className="flex items-center gap-3 mb-4">
+                                <span className="px-3 py-1 bg-primary/20 text-primary border border-primary/30 rounded-full text-xs font-bold uppercase tracking-wider">
+                                    {adventure.category}
+                                </span>
+                                <span className="text-slate-400 text-sm flex items-center gap-1">
+                                    <Icon name="map-pin" size={14} /> {adventure.location}
+                                </span>
+                            </div>
+                            <h2 className="text-4xl md:text-5xl font-black font-outfit mb-6">{adventure.title}</h2>
+                            
+                            <div className="grid grid-cols-3 gap-4 mb-8">
+                                <div className="bg-dark-surface p-4 rounded-2xl border border-white/5">
+                                    <span className="text-xs text-slate-500 block mb-1">Difficulty</span>
+                                    <span className="font-bold flex items-center gap-1"><Icon name="zap" size={14} className="text-secondary" /> {adventure.difficulty}</span>
+                                </div>
+                                <div className="bg-dark-surface p-4 rounded-2xl border border-white/5">
+                                    <span className="text-xs text-slate-500 block mb-1">Cost</span>
+                                    <span className="font-bold">{adventure.cost}</span>
+                                </div>
+                                <div className="bg-dark-surface p-4 rounded-2xl border border-white/5">
+                                    <span className="text-xs text-slate-500 block mb-1">Best Time</span>
+                                    <span className="font-bold text-sm leading-tight">{adventure.bestTime.split(' ')[0]}</span>
+                                </div>
+                            </div>
+
+                            <p className="text-slate-400 leading-relaxed text-lg mb-10">
+                                {adventure.description}
+                            </p>
+
+                            <div className="bg-primary/5 border border-primary/10 p-6 rounded-3xl mb-10">
+                                <h4 className="font-bold mb-4 flex items-center gap-2">
+                                    <Icon name="briefcase" size={18} className="text-primary" /> What to Pack
+                                </h4>
+                                <ul className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                                    {adventure.whatToPack.map((item, i) => (
+                                        <li key={i} className="flex items-center gap-2 text-slate-300 text-sm">
+                                            <Icon name="check" size={14} className="text-primary" /> {item}
+                                        </li>
+                                    ))}
+                                </ul>
+                            </div>
+
+                            <button 
+                                onClick={() => onComplete(adventure.id)}
+                                className={`w-full py-4 rounded-2xl font-bold transition-all flex items-center justify-center gap-2 ${isCompleted ? 'bg-green-500 text-white' : 'bg-primary text-white hover:bg-primary/90 hover:scale-[1.02]'}`}
+                            >
+                                <Icon name="check-circle" size={20} />
+                                {isCompleted ? 'Already Completed!' : 'Mark as Completed'}
+                            </button>
+                        </div>
+                    </div>
+                </div>
+            );
+        };
+
+        const App = () => {
+            const [currentPage, setCurrentPage] = useState('home');
+            const [adventures, setAdventures] = useState(window.adventuresData || []);
+            const [selectedId, setSelectedId] = useState(null);
+            
+            // Filters
+            const [search, setSearch] = useState('');
+            const [category, setCategory] = useState('All');
+            const [difficulty, setDifficulty] = useState('All');
+            
+            // Persistence
+            const [saved, setSaved] = useState(() => JSON.parse(localStorage.getItem('savedAdventures')) || []);
+            const [completed, setCompleted] = useState(() => JSON.parse(localStorage.getItem('completedAdventures')) || []);
+
+            useEffect(() => {
+                localStorage.setItem('savedAdventures', JSON.stringify(saved));
+                localStorage.setItem('completedAdventures', JSON.stringify(completed));
+            }, [saved, completed]);
+
+            const filteredAdventures = useMemo(() => {
+                return adventures.filter(adv => {
+                    const matchesSearch = adv.title.toLowerCase().includes(search.toLowerCase()) || 
+                                          adv.location.toLowerCase().includes(search.toLowerCase());
+                    const matchesCategory = category === 'All' || adv.category === category;
+                    const matchesDifficulty = difficulty === 'All' || adv.difficulty === difficulty;
+                    return matchesSearch && matchesCategory && matchesDifficulty;
+                });
+            }, [search, category, difficulty, adventures]);
+
+            const toggleSave = (id) => {
+                if (saved.includes(id)) {
+                    setSaved(saved.filter(i => i !== id));
+                } else {
+                    setSaved([...saved, id]);
+                }
+            };
+
+            const toggleComplete = (id) => {
+                if (completed.includes(id)) {
+                    setCompleted(completed.filter(i => i !== id));
+                } else {
+                    setCompleted([...completed, id]);
+                    // Remove from saved if completed
+                    setSaved(saved.filter(i => i !== id));
+                    // Confetti!
+                    confetti({
+                        particleCount: 150,
+                        spread: 70,
+                        origin: { y: 0.6 },
+                        colors: ['#14b8a6', '#f59e0b', '#22c55e']
+                    });
+                }
+            };
+
+            const navigateToDetail = (id) => {
+                setSelectedId(id);
+                setCurrentPage('detail');
+                window.scrollTo(0, 0);
+            };
+
+            const stats = {
+                saved: saved.length,
+                completed: completed.length,
+                total: adventures.length
+            };
+
+            return (
+                <div className="min-h-screen">
+                    <Navbar currentPage={currentPage} setPage={setCurrentPage} savedCount={saved.length} />
+                    
+                    <main>
+                        {currentPage === 'home' && <Home onStart={() => setCurrentPage('explore')} />}
+                        
+                        {currentPage === 'explore' && (
+                            <div className="pt-24 pb-20 px-6 max-w-7xl mx-auto">
+                                <div className="mb-12 text-center">
+                                    <h2 className="text-4xl font-black font-outfit mb-4">Adventure Gallery</h2>
+                                    <p className="text-slate-400">Filter through the world's most incredible experiences.</p>
+                                </div>
+
+                                <div className="glass p-6 rounded-3xl border border-white/10 mb-10 flex flex-col md:flex-row gap-4 items-center">
+                                    <div className="relative flex-grow w-full">
+                                        <Icon name="search" className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-500" />
+                                        <input 
+                                            type="text" 
+                                            placeholder="Search location or adventure..." 
+                                            value={search}
+                                            onChange={(e) => setSearch(e.target.value)}
+                                            className="w-full bg-dark-surface border border-white/10 rounded-2xl py-4 pl-12 pr-4 focus:outline-none focus:border-primary transition-all text-slate-200"
+                                        />
+                                    </div>
+                                    <div className="flex gap-2 w-full md:w-auto overflow-x-auto pb-2 md:pb-0 custom-scrollbar">
+                                        {['All', 'Extreme', 'Nature', 'Cultural', 'Budget', 'Luxury'].map(cat => (
+                                            <button 
+                                                key={cat}
+                                                onClick={() => setCategory(cat)}
+                                                className={`px-6 py-3 rounded-xl border whitespace-nowrap transition-all font-medium ${category === cat ? 'bg-primary text-white border-primary' : 'bg-dark-surface border-white/10 text-slate-400 hover:border-white/30'}`}
+                                            >
+                                                {cat}
+                                            </button>
+                                        ))}
+                                    </div>
+                                    <select 
+                                        value={difficulty}
+                                        onChange={(e) => setDifficulty(e.target.value)}
+                                        className="bg-dark-surface border border-white/10 rounded-2xl py-4 px-6 focus:outline-none focus:border-primary transition-all text-slate-400 w-full md:w-auto"
+                                    >
+                                        <option value="All">Difficulty: All</option>
+                                        <option value="Easy">Easy</option>
+                                        <option value="Moderate">Moderate</option>
+                                        <option value="Hard">Hard</option>
+                                        <option value="Expert">Expert</option>
+                                    </select>
+                                </div>
+
+                                {filteredAdventures.length > 0 ? (
+                                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+                                        {filteredAdventures.map(adv => (
+                                            <AdventureCard 
+                                                key={adv.id} 
+                                                adventure={adv} 
+                                                onSave={toggleSave}
+                                                onComplete={toggleComplete}
+                                                isSaved={saved.includes(adv.id)}
+                                                isCompleted={completed.includes(adv.id)}
+                                                onClick={navigateToDetail}
+                                            />
+                                        ))}
+                                    </div>
+                                ) : (
+                                    <div className="text-center py-20 bg-dark-surface/50 rounded-3xl border border-dashed border-white/10">
+                                        <div className="bg-white/5 w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6">
+                                            <Icon name="search-x" size={40} className="text-slate-600" />
+                                        </div>
+                                        <h3 className="text-xl font-bold mb-2">No Adventures Found</h3>
+                                        <p className="text-slate-500">Try adjusting your filters or search terms.</p>
+                                        <button onClick={() => {setSearch(''); setCategory('All'); setDifficulty('All');}} className="mt-6 text-primary hover:underline">Clear all filters</button>
+                                    </div>
+                                )}
+                            </div>
+                        )}
+
+                        {currentPage === 'detail' && (
+                            <DetailView 
+                                adventure={adventures.find(a => a.id === selectedId)} 
+                                onBack={() => setCurrentPage('explore')}
+                                onSave={toggleSave}
+                                onComplete={toggleComplete}
+                                isSaved={saved.includes(selectedId)}
+                                isCompleted={completed.includes(selectedId)}
+                            />
+                        )}
+
+                        {currentPage === 'bucketlist' && (
+                            <div className="pt-24 pb-20 px-6 max-w-7xl mx-auto">
+                                <div className="mb-12 flex flex-col md:flex-row md:items-end justify-between gap-6">
+                                    <div>
+                                        <h2 className="text-4xl font-black font-outfit mb-2">My Bucket List</h2>
+                                        <p className="text-slate-400">Your curated collection of dreams and achievements.</p>
+                                    </div>
+                                    <div className="bg-dark-surface border border-white/10 p-1 rounded-2xl flex">
+                                        <div className="px-6 py-4 border-r border-white/5 text-center">
+                                            <span className="block text-2xl font-bold text-primary">{saved.length}</span>
+                                            <span className="text-[10px] uppercase tracking-widest text-slate-500">Saved</span>
+                                        </div>
+                                        <div className="px-6 py-4 text-center">
+                                            <span className="block text-2xl font-bold text-green-500">{completed.length}</span>
+                                            <span className="text-[10px] uppercase tracking-widest text-slate-500">Completed</span>
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="space-y-16">
+                                    <section>
+                                        <div className="flex items-center gap-3 mb-8 border-l-4 border-primary pl-4">
+                                            <h3 className="text-2xl font-bold">Planned Adventures ({saved.length})</h3>
+                                        </div>
+                                        {saved.length > 0 ? (
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+                                                {adventures.filter(a => saved.includes(a.id)).map(adv => (
+                                                    <AdventureCard 
+                                                        key={adv.id} 
+                                                        adventure={adv} 
+                                                        onSave={toggleSave}
+                                                        onComplete={toggleComplete}
+                                                        isSaved={true}
+                                                        isCompleted={false}
+                                                        onClick={navigateToDetail}
+                                                    />
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <div className="bg-white/5 border border-dashed border-white/10 p-12 rounded-3xl text-center">
+                                                <p className="text-slate-500 mb-6">No adventures saved yet. Time to find some inspiration!</p>
+                                                <button onClick={() => setCurrentPage('explore')} className="bg-primary px-8 py-3 rounded-xl font-bold text-sm">Explore Gallery</button>
+                                            </div>
+                                        )}
+                                    </section>
+
+                                    <section>
+                                        <div className="flex items-center gap-3 mb-8 border-l-4 border-green-500 pl-4">
+                                            <h3 className="text-2xl font-bold">Conquered ({completed.length})</h3>
+                                        </div>
+                                        {completed.length > 0 ? (
+                                            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
+                                                {adventures.filter(a => completed.includes(a.id)).map(adv => (
+                                                    <AdventureCard 
+                                                        key={adv.id} 
+                                                        adventure={adv} 
+                                                        onSave={toggleSave}
+                                                        onComplete={toggleComplete}
+                                                        isSaved={false}
+                                                        isCompleted={true}
+                                                        onClick={navigateToDetail}
+                                                    />
+                                                ))}
+                                            </div>
+                                        ) : (
+                                            <div className="bg-white/5 border border-dashed border-white/10 p-12 rounded-3xl text-center">
+                                                <p className="text-slate-500">You haven't completed any adventures yet. Get out there!</p>
+                                            </div>
+                                        )}
+                                    </section>
+                                </div>
+                            </div>
+                        )}
+                    </main>
+
+                    <footer className="py-12 border-t border-white/10 text-center text-slate-500 text-sm">
+                        <p>© 2026 AdventureList. All rights reserved.</p>
+                        <p className="mt-2 flex items-center justify-center gap-4">
+                            <span className="hover:text-primary cursor-pointer transition-colors">Privacy Policy</span>
+                            <span className="hover:text-primary cursor-pointer transition-colors">Terms of Service</span>
+                            <span className="hover:text-primary cursor-pointer transition-colors">Contact</span>
+                        </p>
+                    </footer>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
